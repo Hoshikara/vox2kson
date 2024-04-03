@@ -1,8 +1,10 @@
-export const VERSION = '0.8.0';
-export const PULSE_RESOLUTION = 960n;
+export type integer = number;
 
-export type Pulse = bigint;
-export type MeasureIdx = bigint;
+export const VERSION = '0.8.0';
+export const PULSE_RESOLUTION: integer = 960;
+
+export type Pulse = integer;
+export type MeasureIdx = integer;
 
 export interface kson {
   version: string;

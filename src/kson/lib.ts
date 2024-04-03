@@ -1,4 +1,4 @@
-import * as kson from './kson/types.ts';
+import * as kson from './types';
 
 export class Chart implements kson.kson {
   version: string = kson.VERSION;
@@ -42,13 +42,20 @@ export class MetaInfo implements kson.MetaInfo {
   icon_filename?: string | undefined;
   information?: string | undefined;
 
-  constructor() {}
+  constructor() {
+    this.title = '';
+    this.artist = '';
+    this.chart_author = '';
+    this.difficulty = 0;
+    this.level = 0;
+    this.disp_bpm = '';
+  }
 }
 
 export class BeatInfo implements kson.BeatInfo {
   bpm: kson.ByPulse<number>[] = [];
-  time_sig: kson.ByMeasureIdx<kson.TimeSig>[] = [[0n, [4, 4]]];
-  scroll_speed: kson.GraphPoint[] = [[0n, [1.0, 1.0], [0.0, 0.0]]];
+  time_sig: kson.ByMeasureIdx<kson.TimeSig>[] = [[0, [4, 4]]];
+  scroll_speed: kson.GraphPoint[] = [[0, [1.0, 1.0], [0.0, 0.0]]];
 
   constructor() {}
 }
@@ -87,14 +94,20 @@ export class BGMInfo implements kson.BGMInfo {
   preview?: kson.BPMPreviewInfo | undefined;
   legacy?: kson.LegacyBPMInfo | undefined;
 
-  constructor() {}
+  constructor() {
+    this.vol = 0;
+    this.offset = 0;
+  }
 }
 
 export class BPMPreviewInfo implements kson.BPMPreviewInfo {
   offset: number;
   duration: number;
 
-  constructor() {}
+  constructor() {
+    this.offset = 0;
+    this.duration = 0;
+  }
 }
 
 export class LegacyBPMInfo implements kson.LegacyBPMInfo {
@@ -119,7 +132,9 @@ export class KeySoundFXInfo implements kson.KeySoundFXInfo {
 export class KeySoundInvokeFX implements kson.KeySoundInvokeFX {
   vol: number;
 
-  constructor() {}
+  constructor() {
+    this.vol = 0;
+  }
 }
 
 export class KeySoundLaserInfo implements kson.KeySoundLaserInfo {
@@ -175,7 +190,9 @@ export class AudioEffectLaserInfo implements kson.AudioEffectLaserInfo {
   pulse_event?: Record<string, kson.Pulse[]> | undefined;
   peaking_filter_delay: number;
 
-  constructor() {}
+  constructor() {
+    this.peaking_filter_delay = 0;
+  }
 }
 
 export class CameraInfo implements kson.CameraInfo {
@@ -237,7 +254,9 @@ export class BGInfo implements kson.BGInfo {
   offset: number;
   legacy?: kson.LegacyBGInfo | undefined;
 
-  constructor() {}
+  constructor() {
+    this.offset = 0;
+  }
 }
 
 export class LegacyBGInfo implements kson.LegacyBGInfo {
@@ -245,7 +264,18 @@ export class LegacyBGInfo implements kson.LegacyBGInfo {
   layer?: kson.KSHLayerInfo | undefined;
   movie: kson.KSHMovieInfo;
 
-  constructor() {}
+  constructor() {
+    this.movie = new KSHMovieInfo();
+  }
+}
+
+export class KSHMovieInfo implements kson.KSHMovieInfo {
+  filename?: string | undefined;
+  offset: number;
+
+  constructor() {
+    this.offset = 0;
+  }
 }
 
 export class EditorInfo implements kson.EditorInfo {
