@@ -1,3 +1,6 @@
+export const VERSION = '0.8.0';
+export const PULSE_RESOLUTION = 960n;
+
 export type Pulse = bigint;
 export type MeasureIdx = bigint;
 
