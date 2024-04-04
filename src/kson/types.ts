@@ -39,8 +39,8 @@ export interface MetaInfo {
 }
 
 export interface BeatInfo {
-  bpm: Iterable<ByPulse<Number>>;
-  time_sig: Iterable<ByMeasureIdx<TimeSig>>;
+  bpm: ByPulse<Pulse>[];
+  time_sig: ByMeasureIdx<TimeSig>[];
   scroll_speed: Iterable<GraphPoint>;
 }
 
