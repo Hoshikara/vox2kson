@@ -1,2 +1,6 @@
 node_modules
+reference
 *.js
+*.vox
+vox
+output
