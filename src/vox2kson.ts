@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import * as kson from '../kson-ts/types';
 import * as ksonImpl from '../kson-ts/impl';
 
@@ -133,7 +133,6 @@ function getNoteInfo(
 		const startPulse = getPulseFromTiming(measureData, timing);
 		// Measures in .vox files are 1-indexed
 		const measureIdx = parseInt(timing.split(',')[0]) - 1;
-		const pulsesPerBeat = kson.PULSE_RESOLUTION / measureData[measureIdx].d;
 
 		if (parseInt(length) === 0) {
 			notes.push(startPulse);
@@ -196,7 +195,9 @@ function getLaserInfo(
 				const nextLine = data[i + j + 1].split(/\t/);
 				const nextTiming = nextLine[0].split(',');
 
+				// Same timing means there's a slam
 				if (
+					currTiming[0] === nextTiming[0] &&
 					currTiming[1] === nextTiming[1] &&
 					currTiming[2] === nextTiming[2]
 				) {
@@ -233,8 +234,15 @@ function getLaserInfo(
 	}
 }
 
-function vox2kson(filename: string): ksonImpl.Chart {
-	const data = readFileSync(filename).toString().split(/\r?\n/);
+export function vox2kson(filename: string): ksonImpl.Chart {
+	const rawData = readFileSync(filename)
+		.toString()
+		.split(/\r?\n/)
+		.filter((line) => line.trim() !== '' && !line.startsWith('//'));
+	const data: string[] = [];
+	rawData.forEach((line) => {
+		data.push(line.replace(/\s+/g, '\t'));
+	});
 	const chart = new ksonImpl.Chart();
 	const fxKeySounds: [number[], number[]] = [[], []];
 	const laserExtras: [number[][], number[][]] = [[], []];
@@ -346,13 +354,5 @@ function vox2kson(filename: string): ksonImpl.Chart {
 		laserExtras,
 	};
 
-	const name = filename.split('/')[1].split('.')[0];
-
-	writeFileSync(`output/${name}.json`, JSON.stringify(chart, null, 2));
-
 	return chart;
 }
-
-readdirSync('vox').forEach((file) => {
-	vox2kson(`vox/${file}`);
-});

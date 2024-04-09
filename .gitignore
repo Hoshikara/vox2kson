@@ -4,3 +4,5 @@ reference
 *.vox
 vox
 output
+sdvx_plus
+sdvx_plus_filtered
