@@ -10,10 +10,14 @@ interface Measure {
 
 // Convert sub-beat to pulse value
 // Sub-beat is provided as the denominator of the division of a beat
-function convertToPulses(v: string | number, pulsesPerBeat: number): number {
+function convertToPulses(v: string | number, measureData: Measure): number {
 	if (typeof v === 'string') {
 		v = parseInt(v);
 	}
+
+	const pulsesPerBeat = kson.PULSE_RESOLUTION / measureData.d;
+	// I think this is correct?
+	const beatDivisions = 48 * (4 / measureData.d);
 
 	// Smallest a sub-beat in .vox files can be is 1/48
 	// Beat resolution = 240 * 1/48 = 5
@@ -21,7 +25,7 @@ function convertToPulses(v: string | number, pulsesPerBeat: number): number {
 	// This lines up with the smallest increment being 1/192
 	// Return percentage of a beat * the pulse resolution of a beat
 	// Pulse resolution varies depending on the time signature of the measure
-	return (v / 48) * pulsesPerBeat;
+	return (v / beatDivisions) * pulsesPerBeat;
 }
 
 function getEndMeasure(data: string[]): number {
@@ -93,7 +97,7 @@ function getPulseFromTiming(measureData: Measure[], timing: string) {
 	const data = measureData[parseInt(measure) - 1];
 	const pulsesPerBeat = kson.PULSE_RESOLUTION / data.d;
 	const beatPulseOffset = (parseInt(beat) - 1) * pulsesPerBeat;
-	const subBeatPulseOffset = convertToPulses(subBeat, pulsesPerBeat);
+	const subBeatPulseOffset = convertToPulses(subBeat, data);
 
 	return data.start + beatPulseOffset + subBeatPulseOffset;
 }
@@ -134,7 +138,10 @@ function getNoteInfo(
 		if (parseInt(length) === 0) {
 			notes.push(startPulse);
 		} else {
-			notes.push([startPulse, convertToPulses(length, pulsesPerBeat)]);
+			notes.push([
+				startPulse,
+				convertToPulses(length, measureData[measureIdx]),
+			]);
 		}
 
 		if (fxKeySounds) {
