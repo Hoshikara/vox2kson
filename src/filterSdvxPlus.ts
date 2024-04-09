@@ -31,7 +31,7 @@ sdvxPlusFolders.forEach((folder) => {
 	jackets.forEach((filename) => {
 		const dst = `${DST_FOLDER}/${folder}`;
 		const ext = filename.split('.')[1];
-		const name = filename.slice(-5, -4) + '.' + ext;
+		const name = 'jk_' + filename.slice(-5, -4) + '.' + ext;
 
 		copyFileSync(`sdvx_plus/${folder}/${filename}`, `${dst}/${name}`);
 	});
