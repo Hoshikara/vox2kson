@@ -2,17 +2,15 @@ import { readdirSync, readFileSync, writeFileSync } from 'fs';
 import * as kson from '../kson-ts/types';
 import * as ksonImpl from '../kson-ts/impl';
 
-// Used to simplify some parsing since the pulses between measures are
-// are not guaranteed to be consistent due to time signature changes
-const pulsesByMeasureIdx: kson.Pulse[] = [];
+interface Measure {
+	start: kson.Pulse;
+	n: number;
+	d: number;
+}
 
-// Self-documenting constants
-const MEASURE_RESOLUTION = kson.PULSE_RESOLUTION;
-const BEAT_RESOLUTION = MEASURE_RESOLUTION / 4;
-
-// Helper function for sub-beats that are provided as the denominator
-// of a fraction
-function convertToPulses(v: string | number): number {
+// Convert sub-beat to pulse value
+// Sub-beat is provided as the denominator of the division of a beat
+function convertToPulses(v: string | number, pulsesPerBeat: number): number {
 	if (typeof v === 'string') {
 		v = parseInt(v);
 	}
@@ -22,7 +20,8 @@ function convertToPulses(v: string | number): number {
 	// Pulse resolution = 960 / 5 = 192
 	// This lines up with the smallest increment being 1/192
 	// Return percentage of a beat * the pulse resolution of a beat
-	return (v / 48) * BEAT_RESOLUTION;
+	// Pulse resolution varies depending on the time signature of the measure
+	return (v / 48) * pulsesPerBeat;
 }
 
 function getEndMeasure(data: string[]): number {
@@ -36,26 +35,36 @@ function getEndMeasure(data: string[]): number {
 	return -1;
 }
 
-// Using time signature data, generates starting pulse for each measure
-function generatePulsesByMeasureIdx(
+// Generate an entry containing the start pulse and time signature of each measure
+// using the time signature data provided in the .vox file
+function generateMeasureData(
+	measureData: Measure[],
 	timeSigs: kson.ByMeasureIdx<kson.TimeSig>[],
 	endMeasure: number
 ) {
-	const numBeatsByTimeSigIdx: { [index: number]: number } = {};
+	// So we don't have to iterate through the time signatures
+	const timeSigsByIdx: { [index: number]: [number, number] } = {};
 
-	timeSigs.forEach(([measureIdx, [n]]) => {
-		numBeatsByTimeSigIdx[measureIdx] = n;
+	timeSigs.forEach(([measureIdx, [n, d]]) => {
+		timeSigsByIdx[measureIdx] = [n, d];
 	});
 
-	let numBeats = numBeatsByTimeSigIdx[0];
-	let pulses = 0;
+	let pulse = 0;
+	let n = timeSigsByIdx[0][0];
+	let d = timeSigsByIdx[0][1];
 
 	for (let i = 0; i < endMeasure; i++) {
-		numBeats = numBeatsByTimeSigIdx[i] ?? numBeats;
+		n = timeSigsByIdx[i]?.[0] ?? n;
+		d = timeSigsByIdx[i]?.[1] ?? d;
 
-		pulsesByMeasureIdx.push(pulses);
+		measureData.push({
+			start: pulse,
+			n,
+			d,
+		});
 
-		pulses += numBeats * (kson.PULSE_RESOLUTION / 4);
+		// Increment by the number of pulses taken up by the current measure
+		pulse += (kson.PULSE_RESOLUTION / d) * n;
 	}
 }
 
@@ -79,22 +88,28 @@ function getTimeSigs(
 	return timeSigs;
 }
 
-function getPulseFromTiming(timing: string) {
+function getPulseFromTiming(measureData: Measure[], timing: string) {
 	const [measure, beat, subBeat] = timing.split(',');
-	const startPulse = pulsesByMeasureIdx[parseInt(measure) - 1];
-	const beatPulses = (parseInt(beat) - 1) * BEAT_RESOLUTION;
-	const subBeatPulses = convertToPulses(subBeat);
+	const data = measureData[parseInt(measure) - 1];
+	const pulsesPerBeat = kson.PULSE_RESOLUTION / data.d;
+	const beatPulseOffset = (parseInt(beat) - 1) * pulsesPerBeat;
+	const subBeatPulseOffset = convertToPulses(subBeat, pulsesPerBeat);
 
-	return startPulse + beatPulses + subBeatPulses;
+	return data.start + beatPulseOffset + subBeatPulseOffset;
 }
 
-function getBpm(data: string[], i: number): kson.ByPulse<kson.Pulse>[] {
+function getBpm(
+	data: string[],
+	i: number,
+	measureData: Measure[]
+): kson.ByPulse<kson.Pulse>[] {
 	const bpmInfo: kson.ByPulse<kson.Pulse>[] = [];
 
 	while (data[i] !== '#END') {
 		const [timing, bpm] = data[i].split(/\t/);
+		const measureIdx = parseInt(timing.split(',')[0]) - 1;
 
-		bpmInfo.push([getPulseFromTiming(timing), parseFloat(bpm)]);
+		bpmInfo.push([measureData[measureIdx].start, parseFloat(bpm)]);
 
 		i++;
 	}
@@ -105,20 +120,21 @@ function getBpm(data: string[], i: number): kson.ByPulse<kson.Pulse>[] {
 function getNoteInfo(
 	data: string[],
 	i: number,
+	measureData: Measure[],
 	notes: (kson.Pulse | kson.ButtonNote)[],
 	fxKeySounds: number[] | null = null
 ) {
 	while (data[i] !== '#END') {
-		// TODO: Handle effects
-		// Length is measured by sub-beats taken up by the note
 		const [timing, length, effect] = data[i].split(/\t/);
-		// Subtract a measure since .vox files are 1-indexed
-		const startPulse = getPulseFromTiming(timing);
+		const startPulse = getPulseFromTiming(measureData, timing);
+		// Measures in .vox files are 1-indexed
+		const measureIdx = parseInt(timing.split(',')[0]) - 1;
+		const pulsesPerBeat = kson.PULSE_RESOLUTION / measureData[measureIdx].d;
 
 		if (parseInt(length) === 0) {
 			notes.push(startPulse);
 		} else {
-			notes.push([startPulse, convertToPulses(length)]);
+			notes.push([startPulse, convertToPulses(length, pulsesPerBeat)]);
 		}
 
 		if (fxKeySounds) {
@@ -149,6 +165,7 @@ function getNumLaserSegments(data: string[], startIdx: number): number {
 function getLaserInfo(
 	data: string[],
 	i: number,
+	measureData: Measure[],
 	laser: kson.LaserSection[],
 	laserExtras: number[][],
 	voxVersion: number
@@ -163,8 +180,7 @@ function getLaserInfo(
 		for (let j = 0; j < numSegments; j++) {
 			const [timing, pos, point, _, effect, wideVal, __, extra] =
 				data[i + j].split(/\t/);
-			// Subtract a measure since .vox files are 1-indexed
-			const currPulse = getPulseFromTiming(timing);
+			const currPulse = getPulseFromTiming(measureData, timing);
 			let vf = null;
 			let nextExtra = -1;
 
@@ -215,6 +231,9 @@ function vox2kson(filename: string): ksonImpl.Chart {
 	const chart = new ksonImpl.Chart();
 	const fxKeySounds: [number[], number[]] = [[], []];
 	const laserExtras: [number[][], number[][]] = [[], []];
+	// Used to simplify some parsing pulse distance between measures
+	// are not always the same due to time signature changes
+	const measureData: Measure[] = [];
 	let voxVersion = 0;
 
 	data.forEach((line, i) => {
@@ -226,12 +245,16 @@ function vox2kson(filename: string): ksonImpl.Chart {
 			case '#BEAT INFO':
 				chart.beat.time_sig = getTimeSigs(data, i + 1);
 
-				generatePulsesByMeasureIdx(chart.beat.time_sig, getEndMeasure(data));
+				generateMeasureData(
+					measureData,
+					chart.beat.time_sig,
+					getEndMeasure(data)
+				);
 
 				break;
 			case '#BPM INFO':
 				// Relying on '#BEAT INFO' to be parsed first
-				chart.beat.bpm = getBpm(data, i + 1);
+				chart.beat.bpm = getBpm(data, i + 1, measureData);
 
 				break;
 			default:
@@ -244,8 +267,13 @@ function vox2kson(filename: string): ksonImpl.Chart {
 						case 4:
 						case 5:
 						case 6:
-							// @ts-ignore
-							getNoteInfo(data, i + 1, chart.note.bt[trackNum - 3]);
+							getNoteInfo(
+								data,
+								i + 1,
+								measureData,
+								// @ts-ignore
+								chart.note.bt[trackNum - 3]
+							);
 
 							break;
 						case 2:
@@ -253,6 +281,7 @@ function vox2kson(filename: string): ksonImpl.Chart {
 							getNoteInfo(
 								data,
 								i + 1,
+								measureData,
 								// @ts-ignore
 								chart.note.fx[0],
 								fxKeySounds[0]
@@ -264,6 +293,7 @@ function vox2kson(filename: string): ksonImpl.Chart {
 							getNoteInfo(
 								data,
 								i + 1,
+								measureData,
 								// @ts-ignore
 								chart.note.fx[1],
 								fxKeySounds[1]
@@ -274,6 +304,7 @@ function vox2kson(filename: string): ksonImpl.Chart {
 							getLaserInfo(
 								data,
 								i + 1,
+								measureData,
 								// @ts-ignore
 								chart.note.laser[0],
 								laserExtras[0],
@@ -285,6 +316,7 @@ function vox2kson(filename: string): ksonImpl.Chart {
 							getLaserInfo(
 								data,
 								i + 1,
+								measureData,
 								// @ts-ignore
 								chart.note.laser[1],
 								laserExtras[1],
