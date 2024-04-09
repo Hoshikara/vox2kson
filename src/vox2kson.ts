@@ -30,7 +30,7 @@ function convertToPulses(v: string | number, measureData: Measure): number {
 
 function getEndMeasure(data: string[]): number {
 	for (let i = 0; i < data.length; i++) {
-		if (data[i] === '#END POSITION') {
+		if (data[i] === '#END@POSITION') {
 			return parseInt(data[i + 1].split(',')[0]);
 		}
 	}
@@ -79,7 +79,7 @@ function getTimeSigs(
 	const timeSigs: kson.ByMeasureIdx<kson.TimeSig>[] = [];
 
 	while (data[i] !== '#END') {
-		const [timing, n, d] = data[i].split(/\t/);
+		const [timing, n, d] = data[i].split('@');
 
 		timeSigs.push([
 			parseInt(timing.split(',')[0]) - 1,
@@ -110,10 +110,12 @@ function getBpm(
 	const bpmInfo: kson.ByPulse<kson.Pulse>[] = [];
 
 	while (data[i] !== '#END') {
-		const [timing, bpm] = data[i].split(/\t/);
+		const [timing, bpm] = data[i].split('@');
 		const measureIdx = parseInt(timing.split(',')[0]) - 1;
 
-		bpmInfo.push([measureData[measureIdx].start, parseFloat(bpm)]);
+		if (measureData[measureIdx]) {
+			bpmInfo.push([measureData[measureIdx].start, parseFloat(bpm)]);
+		}
 
 		i++;
 	}
@@ -129,7 +131,7 @@ function getNoteInfo(
 	fxKeySounds: number[] | null = null
 ) {
 	while (data[i] !== '#END') {
-		const [timing, length, effect] = data[i].split(/\t/);
+		const [timing, length, effect] = data[i].split('@');
 		const startPulse = getPulseFromTiming(measureData, timing);
 		// Measures in .vox files are 1-indexed
 		const measureIdx = parseInt(timing.split(',')[0]) - 1;
@@ -155,7 +157,12 @@ function getNumLaserSegments(data: string[], startIdx: number): number {
 	let i = 0;
 
 	while (true) {
-		const contents = data[startIdx + i].split(/\t/);
+		// Edge case where the last laser segment doesn't have a proper ending flag
+		if (!data[startIdx + i] || data[startIdx + i] === '#END') {
+			return i;
+		}
+
+		const contents = data[startIdx + i].split('@');
 
 		i++;
 
@@ -176,7 +183,7 @@ function getLaserInfo(
 	laserExtras: number[][],
 	voxVersion: number
 ) {
-	while (data[i] !== '#END') {
+	while (data[i] !== '#END' && !data[i].startsWith('#TRACK')) {
 		const numSegments = getNumLaserSegments(data, i);
 		const v: kson.GraphSectionPoint[] = [];
 		const extras: number[] = [];
@@ -185,14 +192,14 @@ function getLaserInfo(
 
 		for (let j = 0; j < numSegments; j++) {
 			const [timing, pos, point, _, effect, wideVal, __, extra] =
-				data[i + j].split(/\t/);
+				data[i + j].split('@');
 			const currPulse = getPulseFromTiming(measureData, timing);
 			let vf = null;
 			let nextExtra = -1;
 
 			if (j + 1 < numSegments && data[i + j + 1] !== '#END') {
 				const currTiming = timing.split(',');
-				const nextLine = data[i + j + 1].split(/\t/);
+				const nextLine = data[i + j + 1].split('@');
 				const nextTiming = nextLine[0].split(',');
 
 				// Same timing means there's a slam
@@ -235,14 +242,19 @@ function getLaserInfo(
 }
 
 export function vox2kson(filename: string): ksonImpl.Chart {
+	const data: string[] = [];
 	const rawData = readFileSync(filename)
 		.toString()
 		.split(/\r?\n/)
 		.filter((line) => line.trim() !== '' && !line.startsWith('//'));
-	const data: string[] = [];
+
 	rawData.forEach((line) => {
-		data.push(line.replace(/\s+/g, '\t'));
+		// Replace all spaces (multiplte) or tabs with '@'
+		// This is to avoid splitting on spaces or tabs
+		// as some data contains spaces
+		data.push(line.replace(/\s+|\t/g, '@'));
 	});
+
 	const chart = new ksonImpl.Chart();
 	const fxKeySounds: [number[], number[]] = [[], []];
 	const laserExtras: [number[][], number[][]] = [[], []];
@@ -251,13 +263,20 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 	const measureData: Measure[] = [];
 	let voxVersion = 0;
 
-	data.forEach((line, i) => {
+	for (let i = 0; i < data.length; i++) {
+		const line = data[i];
+		let exit = false;
+
 		switch (line) {
-			case '#FORMAT VERSION':
+			case '#TRACK@AUTO@TAB':
+				exit = true;
+
+				break;
+			case '#FORMAT@VERSION':
 				voxVersion = parseInt(data[i + 1]);
 
 				break;
-			case '#BEAT INFO':
+			case '#BEAT@INFO':
 				chart.beat.time_sig = getTimeSigs(data, i + 1);
 
 				generateMeasureData(
@@ -267,14 +286,14 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 				);
 
 				break;
-			case '#BPM INFO':
+			case '#BPM@INFO':
 				// Relying on '#BEAT INFO' to be parsed first
 				chart.beat.bpm = getBpm(data, i + 1, measureData);
 
 				break;
 			default:
 				// Avoid '#TRACK AUTO TAB' and the like
-				if (line.startsWith('#TRACK') && line.split(' ').length === 1) {
+				if (line.startsWith('#TRACK') && line.length === 7) {
 					const trackNum = parseInt(line.split('#TRACK')[1]);
 
 					switch (trackNum) {
@@ -346,7 +365,11 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 
 				break;
 		}
-	});
+
+		if (exit) {
+			break;
+		}
+	}
 
 	chart.impl = {
 		endMeasure: getEndMeasure(data),
