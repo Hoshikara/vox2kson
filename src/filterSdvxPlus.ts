@@ -18,8 +18,7 @@ sdvxPlusFolders.forEach((folder) => {
 		if (filename.endsWith('.vox')) {
 			const dst = `${DST_FOLDER}/${folder}`;
 			const withoutExt = filename.split('.')[0];
-			const diff = withoutExt.split('_')[2];
-			const name = `${diff.slice(0, -1)}.vox`;
+			const name = `${withoutExt.slice(-2, -1)}.vox`;
 
 			if (!existsSync(dst)) {
 				mkdirSync(dst);
@@ -31,8 +30,9 @@ sdvxPlusFolders.forEach((folder) => {
 
 	jackets.forEach((filename) => {
 		const dst = `${DST_FOLDER}/${folder}`;
-		const nameWithExt = filename.split('_')[2];
+		const ext = filename.split('.')[1];
+		const name = filename.slice(-5, -4) + '.' + ext;
 
-		copyFileSync(`sdvx_plus/${folder}/${filename}`, `${dst}/${nameWithExt}`);
+		copyFileSync(`sdvx_plus/${folder}/${filename}`, `${dst}/${name}`);
 	});
 });
