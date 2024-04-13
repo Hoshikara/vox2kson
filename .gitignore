@@ -3,6 +3,7 @@ reference
 *.js
 *.vox
 vox
+input
 output
 sdvx_plus
 sdvx_plus_filtered

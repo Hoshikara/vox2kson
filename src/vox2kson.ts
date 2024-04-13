@@ -16,7 +16,6 @@ function convertToPulses(v: string | number, measureData: Measure): number {
 	}
 
 	const pulsesPerBeat = kson.PULSE_RESOLUTION / measureData.d;
-	// I think this is correct?
 	const beatDivisions = 48 * (4 / measureData.d);
 
 	// Smallest a sub-beat in .vox files can be is 1/48
@@ -26,6 +25,13 @@ function convertToPulses(v: string | number, measureData: Measure): number {
 	// Return percentage of a beat * the pulse resolution of a beat
 	// Pulse resolution varies depending on the time signature of the measure
 	return (v / beatDivisions) * pulsesPerBeat;
+}
+
+function getSubBeatResolution(measureData: Measure): number {
+	const pulsesPerBeat = kson.PULSE_RESOLUTION / measureData.d;
+	const beatDivisions = 48 * (4 / measureData.d);
+
+	return (pulsesPerBeat * 1) / beatDivisions;
 }
 
 function getEndMeasure(data: string[]): number {
@@ -180,35 +186,67 @@ function getLaserInfo(
 	i: number,
 	measureData: Measure[],
 	laser: kson.LaserSection[],
-	laserExtras: number[][],
+	laserCurveTypes: number[][],
 	voxVersion: number
 ) {
 	while (data[i] !== '#END' && !data[i].startsWith('#TRACK')) {
+		const curveTypes: number[] = [];
 		const numSegments = getNumLaserSegments(data, i);
 		const v: kson.GraphSectionPoint[] = [];
-		const extras: number[] = [];
+		let correctedCurveType = -1;
 		let startingPulse = -1;
 		let wideFlag = -1;
 
 		for (let j = 0; j < numSegments; j++) {
-			const [timing, pos, point, _, effect, wideVal, __, extra] =
+			// Line format:
+			// [0] = timing
+			// [1] = position
+			// [2] = start/end flag, 1 = start, 2 = end, 0 otherwise
+			// [3] = roll type
+			// [4] = effect type
+			// [5] = wide value, 1 = normal, 2 = wide
+			// [6] = ?
+			// [7] = curve type
+			// [8] = ?
+			const [timing, pos, _, __, ___, wideVal, ____, curveType] =
 				data[i + j].split('@');
 			const currPulse = getPulseFromTiming(measureData, timing);
 			let vf = null;
-			let nextExtra = -1;
+			let nextCurveType = -1;
 
 			if (j + 1 < numSegments && data[i + j + 1] !== '#END') {
 				const currTiming = timing.split(',');
 				const nextLine = data[i + j + 1].split('@');
-				const nextTiming = nextLine[0].split(',');
 
 				// Same timing means there's a slam
-				if (
-					currTiming[0] === nextTiming[0] &&
-					currTiming[1] === nextTiming[1] &&
-					currTiming[2] === nextTiming[2]
-				) {
-					nextExtra = parseInt(nextLine[7]);
+				const currPulse = getPulseFromTiming(measureData, timing);
+				const nextPulse = getPulseFromTiming(measureData, nextLine[0]);
+
+				if (currPulse === nextPulse) {
+					nextCurveType = parseInt(nextLine[7]);
+
+					// The renderer expects a curve type value > 1 to render slams with
+					// special ends (e.g. pointy, convex)
+					// Segments that follow these slams are always (?)
+					// 3 sub-beat divisions ahead
+					// But there are edge cases where the curve type is not set properly
+					if (j + 2 < numSegments && data[i + j + 2]) {
+						const subBeatRes = getSubBeatResolution(
+							measureData[parseInt(currTiming[0]) - 1]
+						);
+						const nextNextLine = data[i + j + 2].split('@');
+						const nextNextPulse = getPulseFromTiming(
+							measureData,
+							nextNextLine[0]
+						);
+						const isOnNextSubBeat =
+							(nextNextPulse - nextPulse) / subBeatRes === 3;
+
+						if (isOnNextSubBeat && nextCurveType === 0) {
+							correctedCurveType = 2;
+						}
+					}
+
 					vf = parseFloat(nextLine[1]);
 					j++;
 				}
@@ -222,7 +260,13 @@ function getLaserInfo(
 				wideFlag = parseInt(wideVal);
 			}
 
-			extras.push(nextExtra !== -1 ? nextExtra : parseInt(extra) || 0);
+			if (correctedCurveType !== -1) {
+				curveTypes.push(correctedCurveType);
+			} else {
+				curveTypes.push(
+					nextCurveType !== -1 ? nextCurveType : parseInt(curveType) || 0
+				);
+			}
 
 			let p1 = parseFloat(pos);
 			let p2 = vf ?? parseFloat(pos);
@@ -236,7 +280,7 @@ function getLaserInfo(
 		}
 
 		laser.push([startingPulse, v, wideFlag]);
-		laserExtras.push(extras);
+		laserCurveTypes.push(curveTypes);
 		i += numSegments;
 	}
 }
@@ -257,7 +301,8 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 
 	const chart = new ksonImpl.Chart();
 	const fxKeySounds: [number[], number[]] = [[], []];
-	const laserExtras: [number[][], number[][]] = [[], []];
+	// BySectionIndex<BySegmentIndex<CurveType>>[]
+	const laserCurveTypes: [number[][], number[][]] = [[], []];
 	// Used to simplify some parsing pulse distance between measures
 	// are not always the same due to time signature changes
 	const measureData: Measure[] = [];
@@ -341,7 +386,7 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 								measureData,
 								// @ts-ignore
 								chart.note.laser[0],
-								laserExtras[0],
+								laserCurveTypes[0],
 								voxVersion
 							);
 
@@ -353,7 +398,7 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 								measureData,
 								// @ts-ignore
 								chart.note.laser[1],
-								laserExtras[1],
+								laserCurveTypes[1],
 								voxVersion
 							);
 
@@ -374,7 +419,7 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 	chart.impl = {
 		endMeasure: getEndMeasure(data),
 		fxKeySounds,
-		laserExtras,
+		laserCurveTypes,
 	};
 
 	return chart;
