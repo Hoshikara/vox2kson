@@ -285,6 +285,7 @@ function getLaserInfo(
 	}
 }
 
+// Returns a chart that should be written to a .kson file
 export function vox2kson(filename: string): ksonImpl.Chart {
 	const data: string[] = [];
 	const rawData = readFileSync(filename)
