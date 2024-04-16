@@ -1,4 +1,4 @@
 node_modules
-reference
+src/sandbox
 *.js
 *.vox

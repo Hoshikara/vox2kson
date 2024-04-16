@@ -193,7 +193,6 @@ function getLaserInfo(
 		const curveTypes: number[] = [];
 		const numSegments = getNumLaserSegments(data, i);
 		const v: kson.GraphSectionPoint[] = [];
-		let correctedCurveType = -1;
 		let startingPulse = -1;
 		let wideFlag = -1;
 
@@ -212,6 +211,7 @@ function getLaserInfo(
 				data[i + j].split('@');
 			const currPulse = getPulseFromTiming(measureData, timing);
 			let vf = null;
+			let correctedCurveType = -1;
 			let nextCurveType = -1;
 
 			if (j + 1 < numSegments && data[i + j + 1] !== '#END') {
@@ -228,7 +228,7 @@ function getLaserInfo(
 					// The renderer expects a curve type value > 1 to render slams with
 					// special ends (e.g. pointy, convex)
 					// Segments that follow these slams are always (?)
-					// 3 sub-beat divisions ahead
+					// at most 3 sub-beat divisions ahead
 					// But there are edge cases where the curve type is not set properly
 					if (j + 2 < numSegments && data[i + j + 2]) {
 						const subBeatRes = getSubBeatResolution(
@@ -240,10 +240,10 @@ function getLaserInfo(
 							nextNextLine[0]
 						);
 						const isOnNextSubBeat =
-							(nextNextPulse - nextPulse) / subBeatRes === 3;
+							(nextNextPulse - nextPulse) / subBeatRes <= 3;
 
 						if (isOnNextSubBeat && nextCurveType === 0) {
-							correctedCurveType = 2;
+							correctedCurveType = 4;
 						}
 					}
 
