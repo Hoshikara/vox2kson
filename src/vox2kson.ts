@@ -100,7 +100,8 @@ function getTimeSigs(
 
 function getPulseFromTiming(measureData: Measure[], timing: string) {
 	const [measure, beat, subBeat] = timing.split(',');
-	const data = measureData[parseInt(measure) - 1];
+	const data =
+		measureData[parseInt(measure) - 1] || measureData[measureData.length - 1];
 	const pulsesPerBeat = kson.PULSE_RESOLUTION / data.d;
 	const beatPulseOffset = (parseInt(beat) - 1) * pulsesPerBeat;
 	const subBeatPulseOffset = convertToPulses(subBeat, data);
@@ -111,16 +112,25 @@ function getPulseFromTiming(measureData: Measure[], timing: string) {
 function getBpm(
 	data: string[],
 	i: number,
-	measureData: Measure[]
+	measureData: Measure[],
+	stopsByMeasure: Record<number, string[][]>
 ): kson.ByPulse<kson.Pulse>[] {
 	const bpmInfo: kson.ByPulse<kson.Pulse>[] = [];
 
 	while (data[i] !== '#END') {
-		const [timing, bpm] = data[i].split('@');
+		const [timing, bpm, last] = data[i].split('@');
 		const measureIdx = parseInt(timing.split(',')[0]) - 1;
 
 		if (measureData[measureIdx]) {
 			bpmInfo.push([measureData[measureIdx].start, parseFloat(bpm)]);
+
+			if (last.includes('-') && data[i + 1] !== '#END') {
+				if (!stopsByMeasure[measureIdx]) {
+					stopsByMeasure[measureIdx] = [[timing, data[i + 1].split('@')[0]]];
+				} else {
+					stopsByMeasure[measureIdx].push([timing, data[i + 1].split('@')[0]]);
+				}
+			}
 		}
 
 		i++;
@@ -304,6 +314,7 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 	const fxKeySounds: [number[], number[]] = [[], []];
 	// BySectionIndex<BySegmentIndex<CurveType>>[]
 	const laserCurveTypes: [number[][], number[][]] = [[], []];
+	const stopsByMeasure: Record<number, string[][]> = {};
 	// Used to simplify some parsing pulse distance between measures
 	// are not always the same due to time signature changes
 	const measureData: Measure[] = [];
@@ -334,7 +345,7 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 				break;
 			case '#BPM@INFO':
 				// Relying on '#BEAT INFO' to be parsed first
-				chart.beat.bpm = getBpm(data, i + 1, measureData);
+				chart.beat.bpm = getBpm(data, i + 1, measureData, stopsByMeasure);
 
 				break;
 			default:
@@ -417,10 +428,25 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 		}
 	}
 
+	const stops = {} as Record<string, [number, number][]>;
+
+	Object.entries(stopsByMeasure).forEach(([measureIdx, stopData]) => {
+		stops[measureIdx] = stopData.map(([start, end]) => {
+			const measure = measureData[parseInt(measureIdx)];
+			const startPulse = getPulseFromTiming(measureData, start);
+
+			return [
+				startPulse - measure.start,
+				getPulseFromTiming(measureData, end) - startPulse,
+			];
+		});
+	});
+
 	chart.impl = {
 		endMeasure: getEndMeasure(data),
 		fxKeySounds,
 		laserCurveTypes,
+		stops,
 	};
 
 	return chart;
