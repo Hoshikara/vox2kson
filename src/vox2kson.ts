@@ -8,6 +8,8 @@ interface Measure {
 	d: number;
 }
 
+let BEAT_RESOLUTION = 240;
+
 // Convert sub-beat to pulse value
 // Sub-beat is provided as the denominator of the division of a beat
 function convertToPulses(v: string | number, measureData: Measure): number {
@@ -16,7 +18,7 @@ function convertToPulses(v: string | number, measureData: Measure): number {
 	}
 
 	const pulsesPerBeat = kson.PULSE_RESOLUTION / measureData.d;
-	const beatDivisions = 48 * (4 / measureData.d);
+	const beatDivisions = BEAT_RESOLUTION * (4 / measureData.d);
 
 	// Smallest a sub-beat in .vox files can be is 1/48
 	// Beat resolution = 240 * 1/48 = 5
@@ -29,7 +31,7 @@ function convertToPulses(v: string | number, measureData: Measure): number {
 
 function getSubBeatResolution(measureData: Measure): number {
 	const pulsesPerBeat = kson.PULSE_RESOLUTION / measureData.d;
-	const beatDivisions = 48 * (4 / measureData.d);
+	const beatDivisions = BEAT_RESOLUTION * (4 / measureData.d);
 
 	return (pulsesPerBeat * 1) / beatDivisions;
 }
@@ -331,6 +333,10 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 				break;
 			case '#FORMAT@VERSION':
 				voxVersion = parseInt(data[i + 1]);
+
+				break;
+			case '#BEAT@RESOLUTION':
+				BEAT_RESOLUTION = parseInt(data[i + 1]);
 
 				break;
 			case '#BEAT@INFO':
