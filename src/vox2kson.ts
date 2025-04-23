@@ -8,7 +8,7 @@ interface Measure {
 	d: number;
 }
 
-let BEAT_RESOLUTION = 240;
+let BEAT_RESOLUTION = 48;
 
 // Convert sub-beat to pulse value
 // Sub-beat is provided as the denominator of the division of a beat
