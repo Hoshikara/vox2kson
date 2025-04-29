@@ -1,9 +1,9 @@
 {
-  "dependencies": {
-    "editorconfig": "^2.0.0",
-    "typescript": "^5.4.3"
-  },
   "devDependencies": {
-    "@types/node": "^20.12.3"
+    "@eslint/js": "^9.25.1",
+    "@types/node": "^20.12.3",
+    "eslint": "^9.25.1",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.1"
   }
 }

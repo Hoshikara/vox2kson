@@ -2,3 +2,5 @@ node_modules
 src/sandbox
 *.js
 *.vox
+src/input
+src/output
