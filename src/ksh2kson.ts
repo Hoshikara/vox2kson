@@ -1,7 +1,7 @@
 import { PULSE_RESOLUTION, LaserSection } from "../kson-ts/types";
 import { Chart } from "../kson-ts/impl";
 
-type Metadata = {
+interface Metadata {
 	title: string;
 	artist: string;
 	effector: string;
@@ -10,7 +10,7 @@ type Metadata = {
 	difficulty: string;
 	level: number;
 	bpm: number;
-};
+}
 
 function addMetadata(chart: Chart, lines: string[]) {
 	const metadata = {} as Metadata;
@@ -202,11 +202,7 @@ export function ksh2kson(file: string) {
 						laserBuilder[i] = [0, [], 1];
 					}
 
-					if (
-						line[i + 8] !== "-" &&
-						line[i + 8] !== ":" &&
-						lastChar[i + 6] === "-"
-					) {
+					if (line[i + 8] !== "-" && line[i + 8] !== ":" && lastChar[i + 6] === "-") {
 						// Start of a new laser section
 						const v = laserCharToValue(line[i + 8]);
 
@@ -244,14 +240,9 @@ export function ksh2kson(file: string) {
 					const length = (Number(value) / 192) * PULSE_RESOLUTION;
 
 					if (!stopsByMeasure[measureIdx]) {
-						stopsByMeasure[measureIdx] = [
-							[y - measuresByPulse[measureIdx], length],
-						];
+						stopsByMeasure[measureIdx] = [[y - measuresByPulse[measureIdx], length]];
 					} else {
-						stopsByMeasure[measureIdx].push([
-							y - measuresByPulse[measureIdx],
-							length,
-						]);
+						stopsByMeasure[measureIdx].push([y - measuresByPulse[measureIdx], length]);
 					}
 				} else if (key === "laserrange_l") {
 					laserBuilder[0][2] = Number(value[0]);

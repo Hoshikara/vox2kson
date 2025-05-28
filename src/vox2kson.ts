@@ -55,7 +55,7 @@ function generateMeasureData(
 	endMeasure: number
 ) {
 	// So we don't have to iterate through the time signatures
-	const timeSigsByIdx: { [index: number]: [number, number] } = {};
+	const timeSigsByIdx: Record<number, [number, number]> = {};
 
 	timeSigs.forEach(([measureIdx, [n, d]]) => {
 		timeSigsByIdx[measureIdx] = [n, d];
@@ -80,19 +80,13 @@ function generateMeasureData(
 	}
 }
 
-function getTimeSigs(
-	data: string[],
-	i: number
-): kson.ByMeasureIdx<kson.TimeSig>[] {
+function getTimeSigs(data: string[], i: number): kson.ByMeasureIdx<kson.TimeSig>[] {
 	const timeSigs: kson.ByMeasureIdx<kson.TimeSig>[] = [];
 
 	while (data[i] !== "#END") {
 		const [timing, n, d] = data[i].split("@");
 
-		timeSigs.push([
-			parseInt(timing.split(",")[0]) - 1,
-			[parseInt(n), parseInt(d)],
-		]);
+		timeSigs.push([parseInt(timing.split(",")[0]) - 1, [parseInt(n), parseInt(d)]]);
 
 		i++;
 	}
@@ -102,8 +96,7 @@ function getTimeSigs(
 
 function getPulseFromTiming(measureData: Measure[], timing: string) {
 	const [measure, beat, subBeat] = timing.split(",");
-	const data =
-		measureData[parseInt(measure) - 1] || measureData[measureData.length - 1];
+	const data = measureData[parseInt(measure) - 1] || measureData[measureData.length - 1];
 	const pulsesPerBeat = kson.PULSE_RESOLUTION / data.d;
 	const beatPulseOffset = (parseInt(beat) - 1) * pulsesPerBeat;
 	const subBeatPulseOffset = convertToPulses(subBeat, data);
@@ -157,10 +150,7 @@ function getNoteInfo(
 		if (parseInt(length) === 0) {
 			notes.push(startPulse);
 		} else {
-			notes.push([
-				startPulse,
-				convertToPulses(length, measureData[measureIdx]),
-			]);
+			notes.push([startPulse, convertToPulses(length, measureData[measureIdx])]);
 		}
 
 		if (fxKeySounds) {
@@ -219,8 +209,7 @@ function getLaserInfo(
 			// [6] = ?
 			// [7] = curve type
 			// [8] = ?
-			const [timing, pos, _, __, ___, wideVal, ____, curveType] =
-				data[i + j].split("@");
+			const [timing, pos, _, __, ___, wideVal, ____, curveType] = data[i + j].split("@");
 			const currPulse = getPulseFromTiming(measureData, timing);
 			let vf = null;
 			let correctedCurveType = -1;
@@ -247,12 +236,8 @@ function getLaserInfo(
 							measureData[parseInt(currTiming[0]) - 1]
 						);
 						const nextNextLine = data[i + j + 2].split("@");
-						const nextNextPulse = getPulseFromTiming(
-							measureData,
-							nextNextLine[0]
-						);
-						const isOnNextSubBeat =
-							(nextNextPulse - nextPulse) / subBeatRes <= 3;
+						const nextNextPulse = getPulseFromTiming(measureData, nextNextLine[0]);
+						const isOnNextSubBeat = (nextNextPulse - nextPulse) / subBeatRes <= 3;
 
 						if (isOnNextSubBeat && nextCurveType === 0) {
 							correctedCurveType = 4;
@@ -275,9 +260,7 @@ function getLaserInfo(
 			if (correctedCurveType !== -1) {
 				curveTypes.push(correctedCurveType);
 			} else {
-				curveTypes.push(
-					nextCurveType !== -1 ? nextCurveType : parseInt(curveType) || 0
-				);
+				curveTypes.push(nextCurveType !== -1 ? nextCurveType : parseInt(curveType) || 0);
 			}
 
 			let p1 = parseFloat(pos);
@@ -342,11 +325,7 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 			case "#BEAT@INFO":
 				chart.beat.time_sig = getTimeSigs(data, i + 1);
 
-				generateMeasureData(
-					measureData,
-					chart.beat.time_sig,
-					getEndMeasure(data)
-				);
+				generateMeasureData(measureData, chart.beat.time_sig, getEndMeasure(data));
 
 				break;
 			case "#BPM@INFO":
@@ -441,10 +420,7 @@ export function vox2kson(filename: string): ksonImpl.Chart {
 			const measure = measureData[parseInt(measureIdx)];
 			const startPulse = getPulseFromTiming(measureData, start);
 
-			return [
-				startPulse - measure.start,
-				getPulseFromTiming(measureData, end) - startPulse,
-			];
+			return [startPulse - measure.start, getPulseFromTiming(measureData, end) - startPulse];
 		});
 	});
 
