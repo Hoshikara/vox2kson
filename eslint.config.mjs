@@ -17,7 +17,7 @@ export default tseslint.config(
 					bracketSpacing: true,
 					endOfLine: "lf",
 					printWidth: 100,
-					tabWidth: 4,
+					tabWidth: 2,
 					trailingComma: "es5",
 					semi: true,
 					singleQuote: false,
